@@ -2,6 +2,14 @@
 
 An assistant app for teachers. It keeps students, exam results, schedules, notes and teaching files in one place. Built with Flutter and Firebase.
 
+<p>
+  <img src="docs/screenshots/students.webp" width="240" alt="Student list with search">
+  <img src="docs/screenshots/notes.webp" width="240" alt="Notes in light mode">
+  <img src="docs/screenshots/notes-dark.webp" width="240" alt="Notes in dark mode">
+</p>
+
+*Shown with sample data.*
+
 ## Features
 
 - **Students:** add students by stage, search by name, and record exam results with the grade and maximum mark
