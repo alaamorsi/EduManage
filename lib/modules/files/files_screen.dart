@@ -3,11 +3,10 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
+import 'package:mr_mm/modules/files/files_list.dart';
 import 'package:mr_mm/modules/home_screen.dart';
+import 'package:mr_mm/shared/components.dart';
 import 'package:mr_mm/shared/constant.dart';
-
-import '../../shared/components.dart';
-import 'file_view_screen.dart';
 
 class FilesScreen extends StatefulWidget {
   const FilesScreen({super.key});
@@ -134,123 +133,23 @@ class _FilesScreenState extends State<FilesScreen> {
 
   @override
   Widget build(BuildContext context) {
-    ThemeData theme = Theme.of(context);
-    return Scaffold(
-      appBar: defaultAppBar(theme, context, () {
-        navigateAndFinish(context, const HomeScreen());
-      }),
-      body: WillPopScope(
-        onWillPop: () async {
-          navigateAndFinish(context, const HomeScreen());
-          return true;
-        },
-        child: Container(
-          width: double.infinity,
-          height: double.infinity,
-          color: theme.primaryColor,
-          child: isLoading
-              ? const Center(
-                  child: CircularProgressIndicator(
-                    color: Colors.orange,
-                  ),
-                )
-              : filesList.isEmpty
-                  ? Center(
-                      child: Text(
-                        'No files found',
-                        style: TextStyle(
-                            fontSize: 21.0, color: theme.unselectedWidgetColor),
-                      ),
-                    )
-                  : ListView.separated(
-                      padding: const EdgeInsets.symmetric(horizontal: 10.0),
-                      itemBuilder: (context, index) {
-                        final file = filesList[index];
-                        final fileName = file['name'];
-                        final isPdf = fileName.endsWith('.pdf');
-                        final fileUrl = file['url'];
-
-                        return buildFileItem(fileName, isPdf, fileUrl, context,theme);
-                      },
-                      separatorBuilder: (context, index) => Container(
-                        width: double.infinity,
-                        height: 1.0,
-                        color: theme.unselectedWidgetColor,
-                      ),
-                      itemCount: filesList.length,
-                    ),
-        ),
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () {
-          pickFile();
-        },
-        backgroundColor: Colors.orange,
+    return PageScaffold(
+      title: 'Files',
+      onBack: () => navigateAndFinish(context, const HomeScreen()),
+      floatingActionButton: AddButton(
         tooltip: 'Add',
-        child: !isLoading
-            ? Icon(
-                Icons.add,
-                size: 40.0,
-                color: theme.primaryColor,
-              )
-            : CircularProgressIndicator(
-                color: theme.primaryColor,
-              ),
+        loading: isLoading,
+        onPressed: pickFile,
       ),
+      body: isLoading
+          ? const LoadingMessage()
+          : filesList.isEmpty
+              ? const EmptyMessage(
+                  icon: Icons.folder_outlined,
+                  title: 'No files found',
+                  hint: 'Add a PDF, JPG or PNG to open it from here.',
+                )
+              : FilesList(files: filesList),
     );
   }
-}
-
-Widget buildFileItem(
-    String fileName, bool isPdf, String fileUrl, BuildContext context , ThemeData theme) {
-  return Padding(
-    padding: const EdgeInsets.all(10.0),
-    child: InkWell(
-      onTap: () {
-        navigateTo(
-          context,
-          FileViewScreen(
-            fileUrl: fileUrl,
-            isPdf: isPdf,
-          ),
-        );
-      },
-      child: Row(
-        children: [
-          Expanded(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Text(
-                fileName,
-                style: TextStyle(fontSize: 21.0, color: theme.unselectedWidgetColor),
-              ),
-            ),
-          ),
-          const Spacer(),
-          Container(
-            width: 50.0,
-            height: 50.0,
-            decoration: BoxDecoration(
-              color: isPdf ? Colors.red : Colors.transparent,
-              // Conditionally set color
-              borderRadius: BorderRadius.circular(10.0),
-            ),
-            child: isPdf
-                ?  Center(
-                    child: Text(
-                      'pdf',
-                      style: TextStyle(
-                          fontSize: 16.0,
-                          color: theme.primaryColor), // Added white color for better visibility
-                    ),
-                  )
-                : Image.network(
-                    fileUrl,
-                    fit: BoxFit.cover,
-                  ),
-          ),
-        ],
-      ),
-    ),
-  );
 }

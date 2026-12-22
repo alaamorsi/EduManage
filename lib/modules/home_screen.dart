@@ -1,345 +1,139 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:intl/intl.dart';
+import 'package:mr_mm/cubit/cubit.dart';
+import 'package:mr_mm/cubit/states.dart';
+import 'package:mr_mm/modules/files/files_screen.dart';
+import 'package:mr_mm/modules/home/home_tiles.dart';
+import 'package:mr_mm/modules/home/schedule_panel.dart';
 import 'package:mr_mm/modules/notes/notes_screen.dart';
+import 'package:mr_mm/modules/schedule/lesson_time.dart';
 import 'package:mr_mm/modules/schedule/schedule_screen.dart';
 import 'package:mr_mm/modules/settings/settings_screen.dart';
 import 'package:mr_mm/modules/students/student_screen.dart';
 import 'package:mr_mm/shared/components.dart';
-import 'package:mr_mm/shared/constant.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:conditional_builder_null_safety/conditional_builder_null_safety.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import '../cubit/cubit.dart';
-import '../cubit/states.dart';
-import 'files/files_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
   @override
-  _HomeScreenState createState() => _HomeScreenState();
+  State<HomeScreen> createState() => _HomeScreenState();
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  Future<void> _reloadUser() async {
-    await FirebaseAuth.instance.currentUser!.reload();
-    if (FirebaseAuth.instance.currentUser!.emailVerified)
-      await AppCubit.get(context).getUserData();
-    setState(() {});
+  bool _schedulesLoaded = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadOverview());
+  }
+
+  /// Fills the cubit's lists for the summary lines, and stops as soon as the
+  /// teacher opens another screen, which loads its own list.
+  Future<void> _loadOverview() async {
+    final cubit = AppCubit.get(context);
+    final loads = [cubit.getSchedules, cubit.getStudents, cubit.getNotes];
+    for (final load in loads) {
+      if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
+      await load();
+      if (mounted) setState(() => _schedulesLoaded = true);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    return BlocConsumer<AppCubit, AppStates>(
-      listener: (context, state) {},
-      builder: (context, state) {
-        var cubit = AppCubit.get(context);
-        ThemeData theme = Theme.of(context);
-        return Scaffold(
-          appBar: AppBar(
-            centerTitle: true,
-            backgroundColor: theme.primaryColor,
-            title: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+    return Scaffold(
+      appBar: AppBar(
+        titleSpacing: 20,
+        title: const BrandMark(),
+        actions: [
+          IconButton(
+            tooltip: 'Settings',
+            onPressed: () => navigateTo(context, const SettingsScreen()),
+            icon: const Icon(Icons.settings_outlined),
+          ),
+          const SizedBox(width: 8),
+        ],
+      ),
+      body: SafeArea(
+        child: PageWidth(
+          child: BlocBuilder<AppCubit, AppStates>(
+            builder: (context, state) => _content(AppCubit.get(context)),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _content(AppCubit cubit) {
+    final now = DateTime.now();
+    final name = cubit.model?.fName ?? '';
+    final notes = cubit.notesList.length;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+      children: [
+        Text(DateFormat('EEEE, d MMMM').format(now),
+            style: context.text.bodyMedium!.tabular),
+        const SizedBox(height: 4),
+        Text(name.isEmpty ? 'Welcome' : 'Welcome, $name',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: context.text.headlineMedium),
+        const SizedBox(height: 24),
+        SchedulePanel(
+          upcoming: LessonTime.upcoming(cubit.scheduleList, now),
+          loading: !_schedulesLoaded,
+          // One fewer on short phones, so all four ways in stay on screen.
+          laterCount: MediaQuery.sizeOf(context).height < 800 ? 2 : 3,
+          onTap: () {
+            navigateTo(context, const ScheduleScreen());
+            cubit.getSchedules();
+          },
+        ),
+        const SizedBox(height: 12),
+        StudentsTile(
+          students: cubit.studentList.reversed.toList(),
+          onTap: () {
+            navigateTo(context, StudentScreen());
+            cubit.getStudents();
+          },
+        ),
+        const SizedBox(height: 12),
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 176),
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Icon(
-                  Icons.fact_check_outlined,
-                  size: 34.0,
-                  color: Colors.orange,
+                Expanded(
+                  child: HomeTile(
+                    title: 'Notes',
+                    detail: notes == 0
+                        ? 'Write things down'
+                        : countOf(notes, 'note'),
+                    preview:
+                        LatestNotePreview(note: cubit.notesList.lastOrNull),
+                    onTap: () {
+                      navigateTo(context, const NotesScreen());
+                      cubit.getNotes();
+                    },
+                  ),
                 ),
-                SizedBox(
-                  width: 5.0,
-                ),
-                Text(
-                  'EduManage',
-                  style: TextStyle(
-                      color: theme.unselectedWidgetColor,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 24.0),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: HomeTile(
+                    title: 'Files',
+                    detail: 'PDFs and images',
+                    preview: const FileTypesPreview(),
+                    onTap: () => navigateTo(context, const FilesScreen()),
+                  ),
                 ),
               ],
             ),
-            actions: [
-              IconButton(
-                  onPressed: () {
-                    navigateTo(context, const SettingsScreen());
-                  },
-                  icon: const Icon(
-                    Icons.settings,
-                    size: 35.0,
-                    color: Colors.orange,
-                  ))
-            ],
           ),
-          body: Container(
-            width: double.infinity,
-            height: double.infinity,
-            color: theme.primaryColor,
-            child: Padding(
-              padding: const EdgeInsets.all(10.0),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.start,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Text(
-                        'Welcome : ',
-                        style: TextStyle(
-                          fontSize: 24,
-                          fontWeight: FontWeight.bold,
-                          color: theme.unselectedWidgetColor,
-                        ),
-                      ),
-                      Text(
-                        cubit.model?.fName ?? '',
-                        style: const TextStyle(
-                          fontSize: 24,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.orange,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(
-                    height: 20.0,
-                  ),
-                  Container(
-                    width: double.infinity,
-                    height: 1.0,
-                    color: theme.unselectedWidgetColor,
-                  ),
-                  const SizedBox(
-                    height: 20.0,
-                  ),
-                  Expanded(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.start,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            InkWell(
-                              onTap: () {
-                                navigateTo(context, StudentScreen());
-                                cubit.getStudents();
-                              },
-                              child: Container(
-                                width: screenWidth / 2 - 20,
-                                height: screenWidth / 2,
-                                decoration: BoxDecoration(
-                                  border: Border.all(
-                                    color: theme.unselectedWidgetColor.withOpacity(0.7),
-                                    width: 3.0,
-                                  ),
-                                  gradient: LinearGradient(
-                                    begin: Alignment.topLeft,
-                                    end: Alignment.bottomRight,
-                                    colors: [
-                                      Colors.orange.shade100,
-                                      Colors.orange.shade400,
-                                    ],
-                                  ),
-                                  borderRadius:
-                                  BorderRadius.circular(25.0),
-                                ),
-                                child: const Column(
-                                  children: [
-                                    Expanded(
-                                      child: Image(
-                                        image: AssetImage(
-                                            'assets/images/students (1).png'),
-                                      ),
-                                    ),
-                                    Text(
-                                      'Students',
-                                      style: TextStyle(
-                                        fontSize: 21.0,
-                                        fontWeight: FontWeight.bold,
-                                        color: Colors.black,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                            const Spacer(),
-                            Container(
-                              width: 1.0,
-                              height: screenWidth / 2,
-                              color: theme.unselectedWidgetColor,
-                            ),
-                            const Spacer(),
-                            InkWell(
-                              onTap: () {
-                                navigateTo(context, ScheduleScreen());
-                                cubit.getSchedules();
-                              },
-                              child: Container(
-                                width: screenWidth / 2 - 20,
-                                height: screenWidth / 2,
-                                decoration: BoxDecoration(
-                                  border: Border.all(
-                                    color: theme.unselectedWidgetColor.withOpacity(0.7),
-                                    width: 3.0,
-                                  ),
-                                  gradient: LinearGradient(
-                                    begin: Alignment.topLeft,
-                                    end: Alignment.bottomRight,
-                                    colors: [
-                                      Colors.orange.shade100,
-                                      Colors.orange.shade400,
-                                    ],
-                                  ),
-                                  borderRadius:
-                                  BorderRadius.circular(25.0),
-                                ),
-                                child: const Column(
-                                  children: [
-                                    Expanded(
-                                      child: Image(
-                                        image: AssetImage(
-                                            'assets/images/calendar.png'),
-                                      ),
-                                    ),
-                                    Text(
-                                      'Schedule',
-                                      style: TextStyle(
-                                        fontSize: 21.0,
-                                        fontWeight: FontWeight.bold,
-                                        color: Colors.black,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 10.0,),
-                        Container(
-                          width: screenWidth / 2 - 20,
-                          height: 1.0,
-                          color: theme.unselectedWidgetColor,
-                        ),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            Container(
-                              width: screenWidth / 2 - 20,
-                              height: 1.0,
-                              color: theme.unselectedWidgetColor,
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 10.0,),
-                        Row(
-                          children: [
-                            InkWell(
-                              onTap: () {
-                                navigateTo(
-                                    context, const FilesScreen());
-                              },
-                              child: Container(
-                                width: screenWidth / 2 - 20,
-                                height: screenWidth / 2,
-                                decoration: BoxDecoration(
-                                  border: Border.all(
-                                    color: theme.unselectedWidgetColor.withOpacity(0.7),
-                                    width: 3.0,
-                                  ),
-                                  gradient: LinearGradient(
-                                    begin: Alignment.topLeft,
-                                    end: Alignment.bottomRight,
-                                    colors: [
-                                      Colors.orange.shade100,
-                                      Colors.orange.shade400,
-                                    ],
-                                  ),
-                                  borderRadius:
-                                  BorderRadius.circular(25.0),
-                                ),
-                                child: const Column(
-                                  children: [
-                                    Expanded(
-                                      child: Image(
-                                        image: AssetImage(
-                                            'assets/images/folder.png'),
-                                      ),
-                                    ),
-                                    Text(
-                                      'Files',
-                                      style: TextStyle(
-                                        fontSize: 21.0,
-                                        fontWeight: FontWeight.bold,
-                                        color: Colors.black,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                            const Spacer(),
-                            Container(
-                              width: 1.0,
-                              height: screenWidth / 2,
-                              color: theme.unselectedWidgetColor,
-                            ),
-                            const Spacer(),
-                            InkWell(
-                              onTap: (){
-                                navigateTo(context, const NotesScreen());
-                                cubit.getNotes();
-                              },
-                              child: Container(
-                                width: screenWidth / 2 - 20,
-                                height: screenWidth / 2,
-                                decoration: BoxDecoration(
-                                  border: Border.all(
-                                    color: theme.unselectedWidgetColor.withOpacity(0.7),
-                                    width: 3.0,
-                                  ),
-                                  gradient: LinearGradient(
-                                    begin: Alignment.topLeft,
-                                    end: Alignment.bottomRight,
-                                    colors: [
-                                      Colors.orange.shade100,
-                                      Colors.orange.shade400,
-                                    ],
-                                  ),
-                                  borderRadius:
-                                  BorderRadius.circular(25.0),
-                                ),
-                                child: const Column(
-                                  children: [
-                                    Expanded(
-                                      child: Image(
-                                        image: AssetImage(
-                                            'assets/images/pencil.png'),
-                                      ),
-                                    ),
-                                    Text(
-                                      'Notes',
-                                      style: TextStyle(
-                                        fontSize: 21.0,
-                                        fontWeight: FontWeight.bold,
-                                        color: Colors.black,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
+        ),
+      ],
     );
   }
 }

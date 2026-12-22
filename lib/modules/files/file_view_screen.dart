@@ -2,10 +2,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:mr_mm/modules/files/files_screen.dart';
-import 'package:mr_mm/modules/home_screen.dart';
 import 'package:mr_mm/shared/components.dart';
 import 'package:printing/printing.dart';
-import 'package:pdf/widgets.dart' as pw;
 import 'package:http/http.dart' as http; // Add this for network requests
 
 class FileViewScreen extends StatelessWidget {
@@ -37,65 +35,29 @@ class FileViewScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    ThemeData theme = Theme.of(context);
-    return Scaffold(
-      appBar: defaultAppBar(theme, context, () {
-        navigateTo(context, const FilesScreen());
-      }),
-      // appBar: AppBar(
-      //   centerTitle: true,
-      //   backgroundColor: Colors.white,
-      //   title: const Row(
-      //     mainAxisAlignment: MainAxisAlignment.center,
-      //     children: [
-      //       Icon(
-      //         Icons.fact_check_outlined,
-      //         size: 34.0,
-      //         color: Colors.orange,
-      //       ),
-      //       SizedBox(
-      //         width: 5.0,
-      //       ),
-      //       Text(
-      //         'EduManage',
-      //         style: TextStyle(
-      //             color: Colors.black,
-      //             fontWeight: FontWeight.bold,
-      //             fontSize: 24.0),
-      //       ),
-      //     ],
-      //   ),
-      //   actions: [
-      //     isPdf
-      //         ? IconButton(
-      //             icon: const Icon(Icons.print),
-      //             onPressed: printFile,
-      //           )
-      //         : Container(),
-      //   ],
-      // ),
-      body: WillPopScope(
-        onWillPop: () async {
-          navigateTo(context, const FilesScreen());
-          return true;
-        },
-        child: Container(
-          width: double.infinity,
-          height: double.infinity,
-          color: theme.primaryColor,
-          child: isPdf
-              ? PdfPreview(
-                  build: (format) async => file != null
-                      ? file!.readAsBytesSync()
-                      : await http.readBytes(Uri.parse(fileUrl!)),
-                )
-              : Center(
-                  child: file != null
-                      ? Image.file(file!)
-                      : Image.network(fileUrl!),
-                ),
-        ),
-      ),
+    return PageScaffold(
+      title: isPdf ? 'PDF' : 'Image',
+      onBack: () => navigateTo(context, const FilesScreen()),
+      body: isPdf
+          ? PdfPreview(
+              loadingWidget: const LoadingMessage(),
+              onError: (_, __) => _failed,
+              scrollViewDecoration: BoxDecoration(color: context.colors.paper),
+              build: (format) async => file != null
+                  ? file!.readAsBytesSync()
+                  : await http.readBytes(Uri.parse(fileUrl!)),
+            )
+          : Center(
+              child: file != null
+                  ? Image.file(file!)
+                  : Image.network(fileUrl!, errorBuilder: (_, __, ___) => _failed),
+            ),
     );
   }
+
+  static const _failed = EmptyMessage(
+    icon: Icons.broken_image_outlined,
+    title: 'This file could not be opened',
+    hint: 'Check your connection and open it again.',
+  );
 }

@@ -1,11 +1,10 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:mr_mm/cubit/cubit.dart';
-import 'package:mr_mm/cubit/states.dart';
 import 'package:mr_mm/modules/authentication/Login_screen.dart';
 import 'package:mr_mm/modules/home_screen.dart';
 import 'package:mr_mm/shared/components.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:mr_mm/shared/constant.dart';
 
 class OpeningScreen extends StatefulWidget {
@@ -16,23 +15,19 @@ class OpeningScreen extends StatefulWidget {
 }
 
 class _OpeningScreenState extends State<OpeningScreen> {
-  double logoOpacity = 0;
-  double scale = 0.8;
-  double t1 = 100;
+  bool _visible = false;
 
   @override
   void initState() {
     super.initState();
     Timer(const Duration(milliseconds: 50), () {
-      setState(() {
-        logoOpacity = 1;
-        scale = 1;
-      });
+      if (mounted) setState(() => _visible = true);
     });
     Future.delayed(const Duration(seconds: 6)).then((value) async {
+      if (!mounted) return;
       if (uId != null && uId != '') {
         await AppCubit.get(context).getUserData();
-        navigateAndFinish(context, const HomeScreen());
+        if (mounted) navigateAndFinish(context, const HomeScreen());
       } else {
         navigateTo(context, LoginScreen());
       }
@@ -41,84 +36,31 @@ class _OpeningScreenState extends State<OpeningScreen> {
 
   @override
   Widget build(BuildContext context) {
-    ThemeData theme = Theme.of(context);
-    return BlocConsumer<AppCubit, AppStates>(
-      listener: (context, state) {},
-      builder: (context, state) {
-        return Scaffold(
-          body: Container(
-            width: double.infinity,
-            height: double.infinity,
-            color: theme.primaryColor,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                AnimatedOpacity(
-                  duration: const Duration(seconds: 1),
-                  opacity: logoOpacity,
-                  child: AnimatedScale(
-                    scale: scale,
-                    duration: const Duration(seconds: 1),
-                    child: const Image(
-                      image: AssetImage("assets/images/opening-removebg.png"),
-                      fit: BoxFit.cover,
-                    ),
-                  ),
-                ),
-                const SizedBox(
-                  height: 20,
-                ),
-                AnimatedSlide(
-                  duration: const Duration(seconds: 2),
-                  curve: Curves.bounceOut,
-                  offset: Offset(0, t1 / 100),
-                  onEnd: () {
-                    setState(() {
-                      t1 = 0;
-                    });
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.all(30.0),
-                    child: Container(
-                      padding: const EdgeInsets.all(10.0),
-                      decoration: BoxDecoration(
-                        color: Colors.orange,
-                        borderRadius: BorderRadius.circular(15),
-                        boxShadow: const [
-                          BoxShadow(
-                              color: Colors.orange,
-                              offset: Offset(-3, 6),
-                              spreadRadius: 3,
-                              blurRadius: 3),
-                        ],
-                      ),
-                      child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              Icons.fact_check_outlined,
-                              size: 45.0,
-                              color: Colors.orange,
-                            ),
-                            SizedBox(
-                              width: 5.0,
-                            ),
-                            Text(
-                              'EduManage',
-                              style: TextStyle(
-                                  color: theme.unselectedWidgetColor,
-                                  fontSize: 40,
-                                  fontWeight: FontWeight.bold),
-                            ),
-                          ]),
-                    ),
-                  ),
-                ),
-              ],
+    final still = MediaQuery.disableAnimationsOf(context);
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: AnimatedOpacity(
+            duration:
+                still ? Duration.zero : const Duration(milliseconds: 600),
+            curve: Curves.easeOut,
+            opacity: _visible || still ? 1 : 0,
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const BrandMark(size: 44),
+                  const SizedBox(height: 12),
+                  Text('Students, schedule, notes and files',
+                      textAlign: TextAlign.center,
+                      style: context.text.bodyMedium),
+                ],
+              ),
             ),
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 }
